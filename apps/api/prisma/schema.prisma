@@ -1,0 +1,281 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+  runtime      = "nodejs"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum Role {
+  admin
+  editor
+  viewer
+}
+
+enum CrawlStatus {
+  pending
+  running
+  completed
+  cancelled
+  failed
+}
+
+enum Severity {
+  critical
+  high
+  medium
+  low
+}
+
+enum IssueStatus {
+  open
+  in_progress
+  resolved
+  ignored
+}
+
+enum EffortSize {
+  S
+  M
+  L
+}
+
+enum PageType {
+  home
+  listing
+  detail
+  other
+}
+
+model Organization {
+  id           String   @id @default(cuid())
+  name         String
+  crawlPageCap Int      @default(500)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships       Membership[]
+  invites           Invite[]
+  sites             Site[]
+  crawlRuns         CrawlRun[]
+  crawledPages      CrawledPage[]
+  pageScores        PageScore[]
+  auditIssues       AuditIssue[]
+  issueSuppressions IssueSuppression[]
+  auditLogs         AuditLog[]
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  createdAt    DateTime @default(now())
+
+  memberships    Membership[]
+  auditLogs      AuditLog[]
+  invitesCreated Invite[]     @relation("Inviter")
+}
+
+model Membership {
+  id             String @id @default(cuid())
+  organizationId String
+  userId         String
+  role           Role
+  siteIds        Json
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+}
+
+model Invite {
+  id             String    @id @default(cuid())
+  organizationId String
+  email          String
+  role           Role
+  siteIds        Json
+  token          String    @unique
+  invitedById    String
+  acceptedAt     DateTime?
+  createdAt      DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invitedBy    User         @relation("Inviter", fields: [invitedById], references: [id])
+}
+
+model Site {
+  id                String   @id @default(cuid())
+  organizationId    String
+  name              String
+  startUrl          String   @db.VarChar(2048)
+  normalizedHost    String
+  brand             String   @default("")
+  language          String   @default("es")
+  market            String   @default("")
+  description       String   @db.Text
+  maxPages          Int      @default(500)
+  respectRobots     Boolean  @default(true)
+  includePaths      Json
+  excludePaths      Json
+  includeSubdomains   Boolean  @default(false)
+  aiProvider          String   @default("openai")
+  aiApiKeyCiphertext  String?  @db.Text
+  createdAt           DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  organization      Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  crawlRuns         CrawlRun[]
+  crawledPages      CrawledPage[]
+  pageScores        PageScore[]
+  auditIssues       AuditIssue[]
+  issueSuppressions IssueSuppression[]
+}
+
+model CrawlRun {
+  id                  String      @id @default(cuid())
+  organizationId      String
+  siteId              String
+  status              CrawlStatus @default(pending)
+  configJson          Json
+  scoreFormulaVersion Int         @default(1)
+  startedAt           DateTime?
+  finishedAt          DateTime?
+  progressDiscovered  Int         @default(0)
+  progressCrawled     Int         @default(0)
+  progressFailed      Int         @default(0)
+  errorMessage        String?     @db.Text
+  projectScore        Float?
+  geoLlmUsed          Boolean     @default(false)
+  createdAt           DateTime    @default(now())
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  site         Site          @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  pages        CrawledPage[]
+  scores       PageScore[]
+  issues       AuditIssue[]
+}
+
+model CrawledPage {
+  id                String   @id @default(cuid())
+  organizationId    String
+  siteId            String
+  crawlRunId        String
+  url               String   @db.VarChar(2048)
+  finalUrl          String   @db.VarChar(2048)
+  httpStatus        Int      @default(0)
+  redirectChain     Json
+  title             String   @default("") @db.VarChar(512)
+  metaDescription   String   @default("") @db.VarChar(512)
+  canonical         String   @default("") @db.VarChar(2048)
+  metaRobots        String   @default("")
+  h1                Json
+  h2                Json
+  h3                Json
+  language          String   @default("")
+  inLinks           Int      @default(0)
+  outLinks          Json
+  images            Json
+  jsonLd            Json
+  htmlSize          Int      @default(0)
+  depth             Int      @default(0)
+  discoveredFrom    String   @default("") @db.VarChar(2048)
+  wordCount         Int      @default(0)
+  textHash          String   @default("")
+  visibleText       String   @db.Text
+  indexable         Boolean  @default(true)
+  pageType          PageType @default(other)
+  fetchError        String?  @db.Text
+  jsShell           Boolean  @default(false)
+  jsonLdValid       Boolean  @default(true)
+  schemaTypes       Json
+  reachableFromHome Boolean  @default(false)
+  createdAt         DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  site         Site         @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  crawlRun     CrawlRun     @relation(fields: [crawlRunId], references: [id], onDelete: Cascade)
+  score        PageScore?
+  issues       AuditIssue[]
+
+  @@index([crawlRunId])
+  @@index([siteId, crawlRunId])
+}
+
+model PageScore {
+  id             String @id @default(cuid())
+  organizationId String
+  siteId         String
+  crawlRunId     String
+  crawledPageId  String @unique
+  seo            Int
+  aiReadiness    Int
+  richResults    Int
+  aggregate      Int
+  breakdown      Json
+  formulaVersion Int    @default(1)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  site         Site         @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  crawlRun     CrawlRun     @relation(fields: [crawlRunId], references: [id], onDelete: Cascade)
+  page         CrawledPage  @relation(fields: [crawledPageId], references: [id], onDelete: Cascade)
+}
+
+model AuditIssue {
+  id             String      @id @default(cuid())
+  organizationId String
+  siteId         String
+  crawlRunId     String
+  crawledPageId  String
+  code           String
+  severity       Severity
+  field          String
+  value          String      @db.Text
+  recommendation String      @db.Text
+  example        String      @db.Text
+  description    String      @db.Text
+  impact         EffortSize
+  effort         EffortSize
+  status         IssueStatus @default(open)
+  url            String      @db.VarChar(2048)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  site         Site         @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  crawlRun     CrawlRun     @relation(fields: [crawlRunId], references: [id], onDelete: Cascade)
+  page         CrawledPage  @relation(fields: [crawledPageId], references: [id], onDelete: Cascade)
+
+  @@index([crawlRunId])
+  @@index([siteId, code])
+}
+
+model IssueSuppression {
+  id             String   @id @default(cuid())
+  organizationId String
+  siteId         String
+  code           String
+  canonicalUrl   String   @db.VarChar(384)
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  site         Site         @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@unique([siteId, code, canonicalUrl])
+}
+
+model AuditLog {
+  id             String   @id @default(cuid())
+  organizationId String
+  userId         String
+  action         String
+  meta           Json
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id])
+
+  @@index([organizationId])
+}
