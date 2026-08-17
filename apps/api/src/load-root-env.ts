@@ -28,7 +28,10 @@ export function loadRootEnv() {
       }
       if (process.env[key] === undefined) process.env[key] = val;
     }
-    return;
+    break;
+  }
+  if (!process.env.PRODUCT_URL && process.env.RENDER_EXTERNAL_URL) {
+    process.env.PRODUCT_URL = process.env.RENDER_EXTERNAL_URL;
   }
 }
 

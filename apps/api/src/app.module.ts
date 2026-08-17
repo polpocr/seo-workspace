@@ -11,6 +11,7 @@ import { CrawlsModule } from './crawls/crawls.module';
 import { PagesModule } from './pages/pages.module';
 import { IssuesModule } from './issues/issues.module';
 import { OrgModule } from './org/org.module';
+import { HealthController } from './health.controller';
 
 const webDist = join(__dirname, '..', '..', 'web', 'dist');
 
@@ -33,6 +34,7 @@ const webDist = join(__dirname, '..', '..', 'web', 'dist');
     IssuesModule,
     OrgModule,
   ],
+  controllers: [HealthController],
   providers: [PrismaService],
   exports: [PrismaService],
 })
