@@ -30,3 +30,7 @@ services:
         value: Admin
       - key: ORG_NAME
         value: SEO Workspace
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_FROM_EMAIL
+        sync: false

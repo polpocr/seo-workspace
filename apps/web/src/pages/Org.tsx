@@ -49,12 +49,12 @@ export default function Org() {
     e.preventDefault();
     setErr('');
     try {
-      const r = await api<{ url: string }>('/invites', {
+      const r = await api<{ url: string; emailed: boolean }>('/invites', {
         method: 'POST',
         body: JSON.stringify({ email, role }),
       });
       setInviteUrl(r.url);
-      toast.success('Invitación creada');
+      toast.success(r.emailed ? 'Invitación enviada' : 'Invitación creada — copia el enlace');
       api<NonNullable<typeof users>>('/org/users').then(setUsers);
     } catch (ex) {
       setErr(ex instanceof Error ? ex.message : 'Error');
@@ -97,7 +97,7 @@ export default function Org() {
         <>
           <Card>
             <CardHeader>
-              <CardTitle>Invitar (sin correo: copia el enlace)</CardTitle>
+              <CardTitle>Invitar</CardTitle>
             </CardHeader>
             <CardContent>
               <form onSubmit={invite} className="flex flex-wrap items-end gap-2">
@@ -127,7 +127,7 @@ export default function Org() {
                     </Select>
                   </Field>
                 </div>
-                <Button type="submit">Crear invitación</Button>
+                <Button type="submit">Enviar invitación</Button>
               </form>
               {inviteUrl ? (
                 <p className="mt-4 break-all">

@@ -1,16 +1,29 @@
-import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  BadGatewayException,
+  BadRequestException,
+  Injectable,
+  InternalServerErrorException,
+  Logger,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { randomBytes } from 'node:crypto';
+import { Resend } from 'resend';
 import { PrismaService } from '../prisma.service';
 import { AuthUser } from './auth.guards';
 import { AcceptInviteDto, InviteDto, LoginDto } from './auth.dto';
+import { inviteEmail } from './invite-email';
 
 @Injectable()
 export class AuthService {
+  private readonly log = new Logger(AuthService.name);
+
   constructor(
     private prisma: PrismaService,
     private jwt: JwtService,
+    private config: ConfigService,
   ) {}
 
   token(user: AuthUser): string {
@@ -95,6 +108,49 @@ export class AuthService {
         meta: { email: dto.email, role: dto.role },
       },
     });
-    return { token, url: `${productUrl}/invite/${token}` };
+    const url = `${productUrl}/invite/${token}`;
+    const org = await this.prisma.organization.findUnique({
+      where: { id: user.organizationId },
+      select: { name: true },
+    });
+    const emailed = await this.sendInviteEmail({
+      to: dto.email.toLowerCase(),
+      orgName: org?.name ?? 'SEO Workspace',
+      role: dto.role,
+      url,
+    });
+    return { token, url, emailed };
+  }
+
+  private async sendInviteEmail(opts: {
+    to: string;
+    orgName: string;
+    role: InviteDto['role'];
+    url: string;
+  }): Promise<boolean> {
+    const apiKey = this.config.get<string>('RESEND_API_KEY')?.trim();
+    const from = this.config.get<string>('RESEND_FROM_EMAIL')?.trim();
+    if (!apiKey || !from) {
+      if (process.env.NODE_ENV === 'production') {
+        throw new InternalServerErrorException(
+          'RESEND_API_KEY o RESEND_FROM_EMAIL no están configurados',
+        );
+      }
+      this.log.warn('Resend no configurado: se devuelve el enlace de invitación');
+      return false;
+    }
+    const content = inviteEmail({ orgName: opts.orgName, role: opts.role, url: opts.url });
+    const { error } = await new Resend(apiKey).emails.send({
+      from,
+      to: [opts.to],
+      subject: content.subject,
+      html: content.html,
+      text: content.text,
+    });
+    if (error) {
+      this.log.error(`Resend rechazó el correo para ${opts.to}: ${error.message}`);
+      throw new BadGatewayException('No se pudo enviar el correo de invitación');
+    }
+    return true;
   }
 }

@@ -51,7 +51,7 @@ export function Login() {
   }
   return (
     <AuthShell title="Entrar">
-      <p className="mb-4 text-muted-foreground">El acceso es por invitación. El admin te pasa un enlace.</p>
+      <p className="mb-4 text-muted-foreground">El acceso es por invitación. Revisa tu correo para el enlace.</p>
       <form onSubmit={onSubmit} className="grid gap-4">
         <Field label="Email" htmlFor="email">
           <Input id="email" value={email} onChange={(e) => setEmail(e.target.value)} type="email" required />
